@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Деньги в банках</title>
+<style>
+:root{--bg:#f7f6f2;--panel:#fff;--fg:#1d1c1a;--muted:#6b6862;--line:#e4e1d9;--ok:#1f7a4d;--bad:#b3412f;--acc:#2f5d8a;--grid:#eeebe4}
+@media (prefers-color-scheme:dark){:root{--bg:#171614;--panel:#211f1c;--fg:#eeebe4;--muted:#a19d94;--line:#34312c;--ok:#5cc08b;--bad:#e7826f;--acc:#7fa9d6;--grid:#2c2a26}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:1100px;margin:0 auto;padding:24px 16px 48px;display:grid;gap:20px}
+h1{font-family:Georgia,"Times New Roman",serif;font-weight:400;font-size:clamp(30px,4vw,44px);margin:0;letter-spacing:-.02em}
+.lead{color:var(--muted);margin:4px 0 0}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(12em,1fr));gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px;min-width:0}
+.card h2{font-size:16px;font-weight:600;margin:0 0 4px}
+.cap{color:var(--muted);font-size:13px}
+.big{font-family:Georgia,serif;font-size:clamp(24px,3vw,34px);font-variant-numeric:tabular-nums;white-space:nowrap;display:block;margin-top:6px}
+.in{color:var(--ok)}.out{color:var(--bad)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,24em),1fr));gap:20px}
+.row{display:grid;grid-template-columns:minmax(7em,13em) minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.row:first-child{border-top:0}
+.bar{height:14px;border-radius:3px;background:var(--grid);position:relative;overflow:hidden}
+.bar>i{position:absolute;inset:0 auto 0 0;background:var(--acc);border-radius:3px}
+.val{font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
+.m{display:grid;grid-template-columns:3em minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:center;font-size:14px;padding:4px 0}
+.m .l{display:flex;justify-content:flex-end;align-items:center}.m .r{display:flex;align-items:center}
+.m b{display:block;height:18px;border-radius:2px}
+.m span{font-variant-numeric:tabular-nums;white-space:nowrap;font-size:12px;color:var(--muted);padding:0 6px}
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 10px}
+select,input,button{font:inherit;padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--fg)}
+button{background:var(--acc);color:#fff;border-color:var(--acc);cursor:pointer}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-weight:600;color:var(--muted);padding:6px 8px;border-bottom:1px solid var(--line)}
+td{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.p{color:var(--muted);font-size:12px}
+#login{max-width:360px;margin:12vh auto;display:grid;gap:10px}
+.err{color:var(--bad);min-height:1.4em}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<form id="login" class="card hide">
+  <h2>Деньги в банках</h2>
+  <span class="cap">ТОО «Фуд Вендинг». Введите пароль.</span>
+  <input id="pw" type="password" autocomplete="current-password" placeholder="Пароль" required>
+  <button type="submit">Войти</button>
+  <div class="err" id="err"></div>
+</form>
+
+<main class="wrap hide" id="app">
+  <header>
+    <h1>Деньги в банках</h1>
+    <p class="lead">ТОО «Фуд Вендинг» · Halyk, Freedom, Kaspi Pay · остатки на <span id="asof">—</span> (Алматы)</p>
+  </header>
+  <div class="kpis">
+    <div class="card"><h2>Всего на счетах</h2><span class="cap">По последнему снимку</span><span class="big" id="total">—</span></div>
+    <div class="card"><h2>Поступления</h2><span class="cap">С 4 сентября, без переводов между своими</span><span class="big in" id="kin">—</span></div>
+    <div class="card"><h2>Списания</h2><span class="cap">С 4 сентября, без переводов между своими</span><span class="big out" id="kout">—</span></div>
+  </div>
+  <div class="two">
+    <section class="card"><h2>Остаток по счетам</h2><div id="accounts"></div></section>
+    <section class="card"><h2>Приход и расход по месяцам</h2><p class="cap" style="margin:0 0 8px">Слева расход, справа приход, в тенге, без переводов между своими</p><div id="months"></div></section>
+  </div>
+  <section class="card">
+    <h2>Операции за 3 месяца</h2>
+    <div class="filters">
+      <select id="fBank"><option value="">Все банки</option><option>Halyk</option><option>Freedom</option><option>Kaspi</option></select>
+      <select id="fDir"><option value="">Приход и расход</option><option value="in">Только приход</option><option value="out">Только расход</option></select>
+      <select id="fMon"><option value="">Все месяцы</option></select>
+      <select id="fCat"><option value="">Все категории</option></select>
+    </div>
+    <div class="scroll"><table><thead><tr><th>Дата</th><th>Банк</th><th>Контрагент / назначение</th><th>Категория</th><th style="text-align:right">Сумма</th></tr></thead><tbody id="ops"></tbody></table></div>
+  </section>
+  <p class="cap">Данные обновляются 3 раза в день (~8:00, 15:00, 19:00 по Алматы). <a href="#" id="logout">Выйти</a></p>
+</main>
+
+<script>
+const SB_URL = 'https://vymjccflwkbvlqefsule.supabase.co';
+const SB_KEY = 'sb_publishable_vMIWIWCiC_PxhFWDwsrj6w_JnhDSMI8';
+const OWN = 'перевод между своими';
+const MON = ['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь'];
+const $ = (id) => document.getElementById(id);
+const fmt = (v) => new Intl.NumberFormat('ru-RU', {maximumFractionDigits: 2}).format(v);
+const tg = (v) => fmt(v) + ' ₸';
+const store = {get(){try{return localStorage.getItem('fv_pw')}catch(e){return null}}, set(v){try{v?localStorage.setItem('fv_pw',v):localStorage.removeItem('fv_pw')}catch(e){}}};
+let DATA = null;
+
+async function load(pw) {
+  const r = await fetch(SB_URL + '/rest/v1/rpc/bank_dashboard', {method: 'POST', headers: {apikey: SB_KEY, 'Content-Type': 'application/json'}, body: JSON.stringify({p_pass: pw})});
+  if (!r.ok) throw new Error('Сервер ответил ' + r.status);
+  const d = await r.json();
+  if (d.error) throw new Error('Неверный пароль');
+  return d;
+}
+
+function render() {
+  const {balances, transactions} = DATA;
+  const key = (c) => c.slice(6, 10) + c.slice(3, 5) + c.slice(0, 2) + c.slice(11);
+  $('asof').textContent = balances.map((b) => b.captured).sort((a, b) => key(a) < key(b) ? -1 : 1).pop() || '—';
+  $('total').textContent = tg(balances.reduce((a, b) => a + b.balance, 0));
+  const ext = transactions.filter((t) => t.category !== OWN);
+  $('kin').textContent = '+' + tg(Math.round(ext.filter((t) => t.direction === 'in').reduce((a, t) => a + t.amount, 0)));
+  $('kout').textContent = '−' + tg(Math.round(ext.filter((t) => t.direction === 'out').reduce((a, t) => a + t.amount, 0)));
+
+  const acc = $('accounts'); acc.replaceChildren();
+  const max = Math.max(1, ...balances.map((b) => b.balance));
+  for (const b of balances) {
+    const row = document.createElement('div'); row.className = 'row';
+    const n = document.createElement('div'); n.innerHTML = '<div></div><div class="cap"></div>';
+    n.children[0].textContent = b.bank; n.children[1].textContent = b.title.replace(b.bank + ' ', '');
+    const bar = document.createElement('div'); bar.className = 'bar'; const i = document.createElement('i'); i.style.width = Math.max(.5, 100 * b.balance / max) + '%'; bar.append(i);
+    const v = document.createElement('div'); v.className = 'val'; v.textContent = tg(b.balance);
+    row.append(n, bar, v); acc.append(row);
+  }
+
+  const months = new Map();
+  for (const t of ext) { const k = t.day.slice(0, 7); const r = months.get(k) || {k, in: 0, out: 0}; r[t.direction] += t.amount; months.set(k, r); }
+  const ms = [...months.values()].sort((a, b) => a.k < b.k ? -1 : 1);
+  const mm = Math.max(1, ...ms.map((r) => Math.max(r.in, r.out)));
+  const box = $('months'); box.replaceChildren();
+  for (const r of ms) {
+    const row = document.createElement('div'); row.className = 'm';
+    const lab = document.createElement('div'); lab.textContent = MON[+r.k.slice(5, 7) - 1].slice(0, 3);
+    const l = document.createElement('div'); l.className = 'l';
+    const ls = document.createElement('span'); ls.textContent = r.out ? '−' + fmt(Math.round(r.out / 1e5) / 10) + ' млн' : '';
+    const lb = document.createElement('b'); lb.style.width = (60 * r.out / mm) + '%'; lb.style.background = 'var(--bad)'; l.append(ls, lb);
+    const rr = document.createElement('div'); rr.className = 'r';
+    const rb = document.createElement('b'); rb.style.width = (60 * r.in / mm) + '%'; rb.style.background = 'var(--ok)';
+    const rs = document.createElement('span'); rs.textContent = r.in ? '+' + fmt(Math.round(r.in / 1e5) / 10) + ' млн' : ''; rr.append(rb, rs);
+    row.append(lab, l, rr); box.append(row);
+  }
+
+  const fm = $('fMon'); if (fm.options.length === 1) for (const r of [...ms].reverse()) fm.add(new Option(MON[+r.k.slice(5, 7) - 1] + ' ' + r.k.slice(0, 4), r.k));
+  const fc = $('fCat'); if (fc.options.length === 1) for (const c of [...new Set(transactions.map((t) => t.category).filter(Boolean))].sort()) fc.add(new Option(c, c));
+  drawOps();
+}
+
+function drawOps() {
+  const bk = $('fBank').value, dr = $('fDir').value, mo = $('fMon').value, ca = $('fCat').value;
+  const tb = $('ops'); tb.replaceChildren();
+  for (const t of DATA.transactions) {
+    if ((bk && t.bank !== bk) || (dr && t.direction !== dr) || (mo && !t.day.startsWith(mo)) || (ca && t.category !== ca)) continue;
+    const tr = tb.insertRow();
+    tr.insertCell().textContent = t.day.slice(8, 10) + '.' + t.day.slice(5, 7);
+    tr.insertCell().textContent = t.bank;
+    const c = tr.insertCell(); const a = document.createElement('div'); a.textContent = t.counterparty; const p = document.createElement('div'); p.className = 'p'; p.textContent = t.purpose; c.append(a, p);
+    tr.insertCell().textContent = t.category || '—';
+    const s = tr.insertCell(); s.className = 'n ' + (t.direction === 'in' ? 'in' : 'out');
+    s.textContent = (t.direction === 'in' ? '+' : '−') + fmt(t.amount) + (t.currency === 'USD' ? ' $' : ' ₸');
+  }
+}
+
+for (const id of ['fBank', 'fDir', 'fMon', 'fCat']) $(id).addEventListener('change', drawOps);
+
+async function start(pw) {
+  try {
+    DATA = await load(pw); store.set(pw);
+    $('login').classList.add('hide'); $('app').classList.remove('hide'); render();
+  } catch (e) {
+    store.set(null); $('app').classList.add('hide'); $('login').classList.remove('hide'); $('err').textContent = pw ? e.message : '';
+  }
+}
+$('login').addEventListener('submit', (e) => { e.preventDefault(); $('err').textContent = 'Загрузка…'; start($('pw').value); });
+$('logout').addEventListener('click', (e) => { e.preventDefault(); store.set(null); location.reload(); });
+const saved = store.get(); if (saved) start(saved); else $('login').classList.remove('hide');
+</script>
+</body>
+</html>
