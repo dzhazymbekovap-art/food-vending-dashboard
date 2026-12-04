@@ -38,6 +38,11 @@ th{text-align:left;font-weight:600;color:var(--muted);padding:6px 8px;border-bot
 td{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
 td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .p{color:var(--muted);font-size:12px}
+.period{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+.period label{display:grid;gap:4px;font-size:13px;color:var(--muted)}
+.period .q{display:flex;gap:6px;flex-wrap:wrap}
+.period .q button{background:var(--panel);color:var(--fg);border-color:var(--line);padding:7px 12px}
+.period .q button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
 #login{max-width:360px;margin:12vh auto;display:grid;gap:10px}
 .err{color:var(--bad);min-height:1.4em}
 .hide{display:none!important}
@@ -57,21 +62,25 @@ td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
     <h1>Деньги в банках</h1>
     <p class="lead">ТОО «Фуд Вендинг» · Halyk, Freedom, Kaspi Pay · остатки на <span id="asof">—</span> (Алматы)</p>
   </header>
+  <div class="card period">
+    <label>Дата от<input type="date" id="dFrom"></label>
+    <label>Дата до<input type="date" id="dTo"></label>
+    <div class="q"><button type="button" data-q="today">Сегодня</button><button type="button" data-q="7">7 дней</button><button type="button" data-q="month">Этот месяц</button><button type="button" data-q="all">Всё</button></div>
+  </div>
   <div class="kpis">
     <div class="card"><h2>Всего на счетах</h2><span class="cap">По последнему снимку</span><span class="big" id="total">—</span></div>
-    <div class="card"><h2>Поступления</h2><span class="cap">С 4 сентября, без переводов между своими</span><span class="big in" id="kin">—</span></div>
-    <div class="card"><h2>Списания</h2><span class="cap">С 4 сентября, без переводов между своими</span><span class="big out" id="kout">—</span></div>
+    <div class="card"><h2>Поступления</h2><span class="cap"><span class="pcap">—</span>, без переводов между своими</span><span class="big in" id="kin">—</span></div>
+    <div class="card"><h2>Списания</h2><span class="cap"><span class="pcap">—</span>, без переводов между своими</span><span class="big out" id="kout">—</span></div>
   </div>
   <div class="two">
     <section class="card"><h2>Остаток по счетам</h2><div id="accounts"></div></section>
-    <section class="card"><h2>Приход и расход по месяцам</h2><p class="cap" style="margin:0 0 8px">Слева расход, справа приход, в тенге, без переводов между своими</p><div id="months"></div></section>
+    <section class="card"><h2 id="chartTitle">Приход и расход по месяцам</h2><p class="cap" style="margin:0 0 8px">Слева расход, справа приход, в тенге, без переводов между своими</p><div id="months"></div></section>
   </div>
   <section class="card">
-    <h2>Операции за 3 месяца</h2>
+    <h2>Операции за период</h2>
     <div class="filters">
       <select id="fBank"><option value="">Все банки</option><option>Halyk</option><option>Freedom</option><option>Kaspi</option></select>
       <select id="fDir"><option value="">Приход и расход</option><option value="in">Только приход</option><option value="out">Только расход</option></select>
-      <select id="fMon"><option value="">Все месяцы</option></select>
       <select id="fCat"><option value="">Все категории</option></select>
     </div>
     <div class="scroll"><table><thead><tr><th>Дата</th><th>Банк</th><th>Контрагент / назначение</th><th>Категория</th><th style="text-align:right">Сумма</th></tr></thead><tbody id="ops"></tbody></table></div>
@@ -87,8 +96,10 @@ const MON = ['январь','февраль','март','апрель','май',
 const $ = (id) => document.getElementById(id);
 const fmt = (v) => new Intl.NumberFormat('ru-RU', {maximumFractionDigits: 2}).format(v);
 const tg = (v) => fmt(v) + ' ₸';
+const sgn = (c, v) => (v ? c : '') + tg(v);
 const store = {get(){try{return localStorage.getItem('fv_pw')}catch(e){return null}}, set(v){try{v?localStorage.setItem('fv_pw',v):localStorage.removeItem('fv_pw')}catch(e){}}};
-let DATA = null;
+let DATA = null, MIN = '', MAXD = '';
+const today = () => new Date(Date.now() + 5 * 36e5).toISOString().slice(0, 10);
 
 async function load(pw) {
   const r = await fetch(SB_URL + '/rest/v1/rpc/bank_dashboard', {method: 'POST', headers: {apikey: SB_KEY, 'Content-Type': 'application/json'}, body: JSON.stringify({p_pass: pw})});
@@ -103,10 +114,6 @@ function render() {
   const key = (c) => c.slice(6, 10) + c.slice(3, 5) + c.slice(0, 2) + c.slice(11);
   $('asof').textContent = balances.map((b) => b.captured).sort((a, b) => key(a) < key(b) ? -1 : 1).pop() || '—';
   $('total').textContent = tg(balances.reduce((a, b) => a + b.balance, 0));
-  const ext = transactions.filter((t) => t.category !== OWN);
-  $('kin').textContent = '+' + tg(Math.round(ext.filter((t) => t.direction === 'in').reduce((a, t) => a + t.amount, 0)));
-  $('kout').textContent = '−' + tg(Math.round(ext.filter((t) => t.direction === 'out').reduce((a, t) => a + t.amount, 0)));
-
   const acc = $('accounts'); acc.replaceChildren();
   const max = Math.max(1, ...balances.map((b) => b.balance));
   for (const b of balances) {
@@ -117,34 +124,54 @@ function render() {
     const v = document.createElement('div'); v.className = 'val'; v.textContent = tg(b.balance);
     row.append(n, bar, v); acc.append(row);
   }
+  const days = transactions.map((t) => t.day).sort();
+  MIN = days[0] || ''; MAXD = days[days.length - 1] || '';
+  for (const id of ['dFrom', 'dTo']) { $(id).min = MIN; $(id).max = today() > MAXD ? today() : MAXD; }
+  if (!$('dFrom').value) { $('dFrom').value = MIN; $('dTo').value = $('dTo').max; }
+  const fc = $('fCat'); if (fc.options.length === 1) for (const c of [...new Set(transactions.map((t) => t.category).filter(Boolean))].sort()) fc.add(new Option(c, c));
+  renderPeriod();
+}
+
+function inPeriod(t) { const a = $('dFrom').value, b = $('dTo').value; return (!a || t.day >= a) && (!b || t.day <= b); }
+const dmy = (d) => d ? d.slice(8, 10) + '.' + d.slice(5, 7) + '.' + d.slice(0, 4) : '…';
+
+function renderPeriod() {
+  const transactions = DATA.transactions.filter(inPeriod);
+  for (const el of document.querySelectorAll('.pcap')) el.textContent = 'С ' + dmy($('dFrom').value) + ' по ' + dmy($('dTo').value);
+  const ext = transactions.filter((t) => t.category !== OWN);
+  $('kin').textContent = sgn('+', Math.round(ext.filter((t) => t.direction === 'in').reduce((a, t) => a + t.amount, 0)));
+  $('kout').textContent = sgn('−', Math.round(ext.filter((t) => t.direction === 'out').reduce((a, t) => a + t.amount, 0)));
 
   const months = new Map();
-  for (const t of ext) { const k = t.day.slice(0, 7); const r = months.get(k) || {k, in: 0, out: 0}; r[t.direction] += t.amount; months.set(k, r); }
-  const ms = [...months.values()].sort((a, b) => a.k < b.k ? -1 : 1);
+  const span = (new Date($('dTo').value || MAXD) - new Date($('dFrom').value || MIN)) / 864e5;
+  const byDay = span <= 45;
+  $('chartTitle').textContent = byDay ? 'Приход и расход по дням' : 'Приход и расход по месяцам';
+  for (const t of ext) { const k = byDay ? t.day : t.day.slice(0, 7); const r = months.get(k) || {k, in: 0, out: 0}; r[t.direction] += t.amount; months.set(k, r); }
+  const ms = [...months.values()].sort((a, b) => a.k < b.k ? (byDay ? 1 : -1) : (byDay ? -1 : 1));
+  const money = (v) => byDay ? fmt(Math.round(v)) : fmt(Math.round(v / 1e5) / 10) + ' млн';
   const mm = Math.max(1, ...ms.map((r) => Math.max(r.in, r.out)));
   const box = $('months'); box.replaceChildren();
   for (const r of ms) {
     const row = document.createElement('div'); row.className = 'm';
-    const lab = document.createElement('div'); lab.textContent = MON[+r.k.slice(5, 7) - 1].slice(0, 3);
+    const lab = document.createElement('div'); lab.textContent = byDay ? r.k.slice(8, 10) + '.' + r.k.slice(5, 7) : MON[+r.k.slice(5, 7) - 1].slice(0, 3);
     const l = document.createElement('div'); l.className = 'l';
-    const ls = document.createElement('span'); ls.textContent = r.out ? '−' + fmt(Math.round(r.out / 1e5) / 10) + ' млн' : '';
+    const ls = document.createElement('span'); ls.textContent = r.out ? '−' + money(r.out) : '';
     const lb = document.createElement('b'); lb.style.width = (60 * r.out / mm) + '%'; lb.style.background = 'var(--bad)'; l.append(ls, lb);
     const rr = document.createElement('div'); rr.className = 'r';
     const rb = document.createElement('b'); rb.style.width = (60 * r.in / mm) + '%'; rb.style.background = 'var(--ok)';
-    const rs = document.createElement('span'); rs.textContent = r.in ? '+' + fmt(Math.round(r.in / 1e5) / 10) + ' млн' : ''; rr.append(rb, rs);
+    const rs = document.createElement('span'); rs.textContent = r.in ? '+' + money(r.in) : ''; rr.append(rb, rs);
     row.append(lab, l, rr); box.append(row);
   }
 
-  const fm = $('fMon'); if (fm.options.length === 1) for (const r of [...ms].reverse()) fm.add(new Option(MON[+r.k.slice(5, 7) - 1] + ' ' + r.k.slice(0, 4), r.k));
-  const fc = $('fCat'); if (fc.options.length === 1) for (const c of [...new Set(transactions.map((t) => t.category).filter(Boolean))].sort()) fc.add(new Option(c, c));
+  if (!ms.length) box.textContent = 'Нет операций за этот период';
   drawOps();
 }
 
 function drawOps() {
-  const bk = $('fBank').value, dr = $('fDir').value, mo = $('fMon').value, ca = $('fCat').value;
+  const bk = $('fBank').value, dr = $('fDir').value, ca = $('fCat').value;
   const tb = $('ops'); tb.replaceChildren();
   for (const t of DATA.transactions) {
-    if ((bk && t.bank !== bk) || (dr && t.direction !== dr) || (mo && !t.day.startsWith(mo)) || (ca && t.category !== ca)) continue;
+    if (!inPeriod(t) || (bk && t.bank !== bk) || (dr && t.direction !== dr) || (ca && t.category !== ca)) continue;
     const tr = tb.insertRow();
     tr.insertCell().textContent = t.day.slice(8, 10) + '.' + t.day.slice(5, 7);
     tr.insertCell().textContent = t.bank;
@@ -155,7 +182,16 @@ function drawOps() {
   }
 }
 
-for (const id of ['fBank', 'fDir', 'fMon', 'fCat']) $(id).addEventListener('change', drawOps);
+for (const id of ['fBank', 'fDir', 'fCat']) $(id).addEventListener('change', drawOps);
+const setQ = (q) => { for (const b of document.querySelectorAll('.q button')) b.classList.toggle('on', b.dataset.q === q); };
+for (const id of ['dFrom', 'dTo']) $(id).addEventListener('change', () => { setQ(null); if (DATA) renderPeriod(); });
+for (const b of document.querySelectorAll('.q button')) b.addEventListener('click', () => {
+  const t = today(), q = b.dataset.q; let a = MIN;
+  if (q === 'today') a = t;
+  else if (q === '7') { const d = new Date(t); d.setDate(d.getDate() - 6); a = d.toISOString().slice(0, 10); }
+  else if (q === 'month') a = t.slice(0, 8) + '01';
+  $('dFrom').value = a; $('dTo').value = t; setQ(q); renderPeriod();
+});
 
 async function start(pw) {
   try {
